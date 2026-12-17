@@ -1,0 +1,25 @@
+name: Deploy to Edge
+on:
+  push:
+    branches: [main]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Build Worker bundle
+        run: npx wrangler deploy --dry-run --outdir dist
+      - name: Upload to Edge
+        env:
+          EDGE_TOKEN: ${{ secrets.EDGE_TOKEN }}
+        run: |
+          MAIN=$(basename "$(ls dist/*.js | head -1)")
+          ARGS=(-F "main=$MAIN" -F "commit=${{ github.sha }}")
+          for f in dist/*.js dist/*.mjs dist/*.wasm; do
+            [ -f "$f" ] && ARGS+=(-F "modules[]=@$f;filename=$(basename "$f")")
+          done
+          curl -fsS -X POST "https://dashboard.boliviahost.com/api/edge/deploy" -H "Authorization: Bearer $EDGE_TOKEN" "${ARGS[@]}"
